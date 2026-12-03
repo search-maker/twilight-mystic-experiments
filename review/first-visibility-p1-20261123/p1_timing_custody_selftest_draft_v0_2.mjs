@@ -1,0 +1,13 @@
+import { timingDiagnostic } from './p1_timing_custody_draft_v0_2.mjs';
+const clone=x=>JSON.parse(JSON.stringify(x));
+const raw={event_id:"SYNTHETIC_NEVER_ADMIT",raw_sha256:"0".repeat(64),clock_error_sec:5,checks:[{utc:"2026-01-01T00:01:40Z",state:"NO",visual_aid:"NONE"},{utc:"2026-01-01T00:02:10Z",state:"YES",visual_aid:"NONE"},{utc:"2026-01-01T00:02:30Z",state:"CONFIRM",visual_aid:"NONE"}]};
+const overlay={version:"P1_TIMING_CUSTODY_DRAFT_V0_2",event_id:raw.event_id,raw_sha256:raw.raw_sha256,raw_utc_basis:"OBSERVER_REPORT",clock_receipt:{uri:"synthetic://clock",sha256:"1".repeat(64),bound_seconds:5,scope:"ALL_TIMING_FIELDS_COMMON_VERIFIED_UTC"},directional_atmosphere_receipt:null,missed_checks:[],checks:raw.checks.map((c,i)=>({raw_index:i,observer_report_utc:c.utc,look_started_utc:new Date(Date.parse(c.utc)-12000).toISOString(),decision_utc:null,report_received_utc:new Date(Date.parse(c.utc)+2000).toISOString(),look_mode:"DIRECT"}))};
+let count=0;const assert=(x)=>{if(!x)throw Error("assertion "+count);count++};
+let a=timingDiagnostic(raw,overlay);assert(a.structuralReady);assert(a.operationalEnvelope.widthSeconds===52);assert(a.rawReportWidthSeconds===30);assert(!a.scientificAdmission&&a.modelErrorSeconds===null);
+let v=clone(overlay);v.checks[0].decision_utc="2026-01-01T00:01:39Z";v.checks[1].decision_utc="2026-01-01T00:02:09Z";assert(timingDiagnostic(raw,v).operationalEnvelope.widthSeconds===40);
+const mutations=[
+ x=>x.raw_sha256="2".repeat(64),x=>x.raw_utc_basis=null,x=>x.clock_receipt=null,x=>x.clock_receipt.bound_seconds=4,x=>x.checks.pop(),x=>x.checks[1].raw_index=0,x=>x.checks[0].look_started_utc="2026-02-30T00:00:00Z",x=>x.checks[0].decision_utc="2026-01-01T00:01:41Z",x=>x.checks[1].report_received_utc="2026-01-01T00:02:09Z",x=>x.checks[1].look_started_utc="2026-01-01T00:01:39Z",x=>x.missed_checks=null,x=>x.checks[0].look_mode="OTHER",x=>x.checks[0].observer_report_utc="2026-01-01T00:00:00Z"];
+for(const change of mutations){let x=clone(overlay);change(x);const z=timingDiagnostic(raw,x);assert(!z.structuralReady&&z.operationalEnvelope===null&&!z.scientificAdmission);}
+v=clone(overlay);v.missed_checks=[{scheduled_utc:"2026-01-01T00:01:55Z",reason:"synthetic skipped"}];assert(timingDiagnostic(raw,v).notes.includes("MISSED_CHECK_WITHIN_BRACKET"));
+for(const e of [0,1,5])for(const lag of [0,5,12,15]){let r=clone(raw),o=clone(overlay);r.clock_error_sec=e;o.clock_receipt.bound_seconds=e;for(let i=0;i<3;i++)o.checks[i].look_started_utc=new Date(Date.parse(r.checks[i].utc)-lag*1000).toISOString();let z=timingDiagnostic(r,o);assert(z.structuralReady);assert(z.operationalEnvelope.widthSeconds===30+lag+2*e);}
+console.log(count+"/43 synthetic assertions; no scientific admission or model error");
